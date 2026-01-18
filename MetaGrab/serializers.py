@@ -1,12 +1,7 @@
 from rest_framework import serializers
-from .models import Game, Genre, Developer, Forum, Thread, UserProfile, Comment, Vote, Report
 from django.contrib.auth.models import User, Group
-from rest_framework.serializers import Serializer
 
-class GenreSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Genre
-        fields = '__all__'
+from .models import Game, Genre, Developer, Forum, Thread, UserProfile, Comment, Vote, Report
 
 
 class DeveloperSerializer(serializers.ModelSerializer):
@@ -15,18 +10,26 @@ class DeveloperSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 
+class GenreSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Genre
+        fields = '__all__'
+
+
 class GameSerializer(serializers.ModelSerializer):
     def to_representation(self, data):
         self.fields['developer'] = DeveloperSerializer()
         self.fields['genre'] = GenreSerializer()
-        return super(GameSerializer, self).to_representation(data)
+        return super().to_representation(data)
+
     class Meta:
         model = Game
         fields = '__all__'
 
 
 class ForumSerializer(serializers.ModelSerializer):
-    game = GameSerializer('game')
+    game = GameSerializer(read_only=True)
+
     class Meta:
         model = Forum
         fields = ('id', 'game')
@@ -41,7 +44,7 @@ class ReportSerializer(serializers.ModelSerializer):
 class ThreadSerializer(serializers.ModelSerializer):
     def to_representation(self, data):
         self.fields['forum'] = ForumSerializer()
-        return super(ThreadSerializer, self).to_representation(data)
+        return super().to_representation(data)
 
     class Meta:
         model = Thread
@@ -60,23 +63,26 @@ class VoteSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 
-class GenreSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Genre
-        fields = '__all__'
-
-
 class UserSerializer(serializers.ModelSerializer):
-    def create(self,validate_data):
-        user = User.objects.create_user(username = validate_data['username'] , password = validate_data['password'], email = validate_data['email'])
+    password = serializers.CharField(write_only=True)
+
+    def create(self, validated_data):
+        user = User.objects.create_user(
+            username=validated_data['username'],
+            password=validated_data['password'],
+            email=validated_data.get('email', '')
+        )
         return user
 
     class Meta:
         model = User
-        fields = '__all__'
+        fields = ('id', 'username', 'email', 'password', 'first_name', 'last_name')
+        read_only_fields = ('id',)
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source='user.username', read_only=True)
+
     class Meta:
         model = UserProfile
         fields = '__all__'
