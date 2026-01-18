@@ -227,7 +227,7 @@ def redis_get_game_list_by_before_epoch_time(time_point_in_epoch, count):
 				continue
 
 			serialized_game = redis_game_serializer(conn.hgetall(encoded_game.decode()))
-			game_arr.append(serialized_game)
+			games_arr.append(serialized_game)
 			scores.append(last_score)
 
 	has_prev_page = True if len(conn.zrevrangebyscore("game_timeline", last_score - 1, -float("inf"), 0, count, withscores=True)) > 0 else False
@@ -259,7 +259,7 @@ def redis_get_game_list_by_after_epoch_time(time_point_in_epoch, count):
 				continue
 
 			serialized_game = redis_game_serializer(conn.hgetall(encoded_game.decode()))
-			game_arr.append(serialized_game)
+			games_arr.append(serialized_game)
 			scores.append(last_score)
 
 	has_next_page = True if len(conn.zrangebyscore("game_timeline", last_score + 1, float("inf"), 0, count, withscores=True)) > 0 else False
@@ -922,33 +922,6 @@ def redis_get_threads_by_game_id(game_id, start, count, user_id, blacklisted_use
 		
 	return serializer, has_next_page
 
-# def redis_get_comments_by_thread_id(thread_id, start, count):
-# 	conn = get_redis_connection('default')
-# 	encoded_comments = conn.zrevrange("thread:" + str(thread_id) + ".ranking", start, start + count - 1)
-# 	serializer = []
-
-# 	for encoded_comment in encoded_comments:
-# 		response = conn.hgetall(encoded_comment.decode())
-# 		serializer.append(redis_comment_serializer(response))
-# 	return serializer
-
-# def redis_get_comments_by_parent_comment_id(parent_comment_id, start, count):
-# 	conn = get_redis_connection('default')
-# 	encoded_comments = conn.zrevrange("comment:" + str(parent_comment_id) + ".ranking", start, start + count - 1)
-# 	serializer = []
-
-# 	encoded_authors = set()
-# 	for encoded_comment in encoded_comments:
-# 		response = conn.hgetall(encoded_comment.decode())
-# 		serializer.append(redis_comment_serializer(response))
-# 		encoded_authors.add(response["author".encode()])
-
-# 	user_serializer = []
-# 	for encoded_author in encoded_authors:
-# 		user_response = conn.hgetall("user:" + encoded_author.decode())
-# 		user_serializer.append(redis_user_serializer(user_response))
-
-# 	return serializer, user_serializer
 
 def redis_generate_comment_tree_node(comment_id, response, user_id, seen_users, count):
 	conn = get_redis_connection('default')
@@ -1027,10 +1000,10 @@ def redis_generate_tree_by_parent_comment_id(parent_comment_id, size, count, nex
 			if size == 0:
 				break
 
-		# serialized_comment_nodes.append("#")
 		comment_breaks_arr.append(len(serialized_comment_nodes) - 1)
 
 	return serialized_comment_nodes, comment_breaks_arr, has_next_page
+
 
 def redis_generate_tree_by_parent_thread_id(parent_thread_id, size, count, next_page_start, user_id, blacklisted_user_ids, hidden_comment_ids):
 	conn = get_redis_connection('default')
@@ -1081,127 +1054,10 @@ def redis_generate_tree_by_parent_thread_id(parent_thread_id, size, count, next_
 			if size == 0:
 				break
 
-		# serialized_comment_nodes.append("#")
 		comment_breaks_arr.append(len(serialized_comment_nodes) - 1)
 
 	return serialized_comment_nodes, comment_breaks_arr, has_next_page
 
-
-# def redis_get_tree_by_parent_comments_id(roots, size, next_page_start, count, parent_comment_id, user_id, blacklisted_user_ids, hidden_comment_ids):
-	
-# 	blacklisted_user_ids_set = set(blacklisted_user_ids)
-# 	hidden_comment_ids_set = set(hidden_comment_ids)
-
-# 	conn = get_redis_connection('default')
-# 	queue = collections.deque(roots[::-1])
-# 	comments_to_be_added = []
-# 	votes_to_be_added = []
-# 	next_page_more_comments = conn.zrevrange("comment:" + str(parent_comment_id) + ".ranking", next_page_start + count, next_page_start + 2 * count - 1)
-
-# 	# number of preloaded roots are under the maximum page count(as a result of total comments size limitation per load), check if there are more comments on same page
-# 	if len(queue) < count:
-# 		cur_page_unloaded_comments = conn.zrevrange("comment:" + str(parent_comment_id) + ".ranking", next_page_start + len(queue), next_page_start + count - 1)
-# 		for comment in cur_page_unloaded_comments:
-# 			queue.appendleft(comment.decode().split(":")[1])
-
-# 	encoded_authors = set()
-# 	while queue and size > 0:
-# 		node = queue.pop()
-# 		prefix = "comment:" + str(node)
-# 		response = conn.hgetall(prefix)
-
-# 		if node in hidden_comment_ids_set or response["author".encode()].decode() in blacklisted_user_ids:
-# 			continue
-
-# 		encoded_authors.add(response["author".encode()])
-
-# 		serialized_comment = redis_comment_serializer(response)
-# 		# emojis_id_arr, user_ids_arr_per_emoji_dict, emoji_reaction_count_dict, encoded_authors = redis_generate_emojis_response(prefix, encoded_authors, user_id)
-# 		# serialized_comment["emojis"] = {"emojis_id_arr": emojis_id_arr, "user_ids_arr_per_emoji_dict": user_ids_arr_per_emoji_dict, "emoji_reaction_count_dict": emoji_reaction_count_dict}
-
-# 		comments_to_be_added.append(serialized_comment)
-
-# 		vote_id_response = conn.hget("vote:user:" + str(user_id), "comment:" + str(node))
-# 		if vote_id_response != None:
-# 			vote_response = conn.hgetall("vote:" + vote_id_response.decode())
-# 			votes_to_be_added.append(redis_vote_serializer(vote_response))
-
-# 		size -= 1
-# 		if size == 0:
-# 			break
-
-# 		nested_encoded_comments = conn.zrevrange("comment:" + str(node) + ".ranking", 0, count - 1)
-# 		for encoded_comment in nested_encoded_comments:
-# 			_, comment_id = encoded_comment.decode().split(":")
-# 			queue.appendleft(comment_id)
-
-# 	user_serializer = []
-# 	for encoded_author in encoded_authors:
-# 		user_response = conn.hgetall("user:" + encoded_author.decode())
-# 		user_serializer.append(redis_user_serializer(user_response))
-
-# 	more_comments_response = [redis_comment_serializer(conn.hgetall("comment:" + str(node))) for node in list(reversed(queue))]
-# 	next_page_more_comments_response = [redis_comment_serializer(conn.hgetall(encoded_comment.decode())) for encoded_comment in next_page_more_comments]
-
-# 	return comments_to_be_added, more_comments_response + next_page_more_comments_response, votes_to_be_added, user_serializer
-
-# def redis_get_tree_by_parent_thread_id(roots, size, next_page_start, count, parent_thread_id, user_id, blacklisted_user_ids, hidden_comment_ids):
-# 	blacklisted_user_ids_set = set(blacklisted_user_ids)
-# 	hidden_comment_ids_set = set(hidden_comment_ids)
-
-# 	conn = get_redis_connection('default')
-# 	queue = []
-# 	comments_to_be_added = []
-# 	next_page_more_comments = []
-# 	votes_to_be_added = []
-
-# 	if next_page_start == 0:
-# 		queue = collections.deque([int(encoded_comment.decode().split(":")[1]) for encoded_comment in conn.zrevrange("thread:" + str(parent_thread_id) + ".ranking", 0, count - 1)])
-# 		next_page_more_comments = conn.zrevrange("thread:" + str(parent_thread_id) + ".ranking", count, 2 * count - 1)
-# 	else:
-# 		queue = collections.deque(roots[::-1])
-# 		next_page_more_comments = conn.zrevrange("thread:" + str(parent_thread_id) + ".ranking", next_page_start + count, next_page_start + 2 * count - 1)
-
-# 	encoded_authors = set()
-# 	while queue and size > 0:
-# 		node = queue.pop()
-# 		prefix = "comment:" + str(node)
-# 		response = conn.hgetall(prefix)
-
-# 		if node in hidden_comment_ids_set or response["author".encode()].decode() in blacklisted_user_ids:
-# 			continue
-
-# 		encoded_authors.add(response["author".encode()])
-
-# 		serialized_comment = redis_comment_serializer(response)
-# 		# emojis_id_arr, user_ids_arr_per_emoji_dict, emoji_reaction_count_dict, encoded_authors = redis_generate_emojis_response(prefix, encoded_authors, user_id)
-# 		# serialized_comment["emojis"] = {"emojis_id_arr": emojis_id_arr, "user_ids_arr_per_emoji_dict": user_ids_arr_per_emoji_dict, "emoji_reaction_count_dict": emoji_reaction_count_dict}
-
-# 		comments_to_be_added.append(serialized_comment)
-
-# 		vote_id_response = conn.hget("vote:user:" + str(user_id), "comment:" + str(node))
-
-# 		if vote_id_response != None:
-# 			vote_response = conn.hgetall("vote:" + vote_id_response.decode())
-# 			votes_to_be_added.append(redis_vote_serializer(vote_response))
-
-# 		size -= 1
-# 		if size == 0:
-# 			break
-
-# 		nested_encoded_comments = conn.zrevrange("comment:" + str(node) + ".ranking", 0, count - 1)
-# 		for encoded_comment in nested_encoded_comments:
-# 			_, comment_id = encoded_comment.decode().split(":")
-# 			queue.appendleft(comment_id)
-
-# 	user_serializer = []
-# 	for encoded_author in encoded_authors:
-# 		user_response = conn.hgetall("user:" + encoded_author.decode())
-# 		user_serializer.append(redis_user_serializer(user_response))
-
-# 	more_comments_response = [redis_comment_serializer(conn.hgetall("comment:" + str(node))) for node in list(reversed(queue))]
-# 	next_page_more_comments_response = [redis_comment_serializer(conn.hgetall(encoded_comment.decode())) for encoded_comment in next_page_more_comments]
-# 	return comments_to_be_added, more_comments_response + next_page_more_comments_response, votes_to_be_added, user_serializer
 
 def flush_redis():
 	conn = get_redis_connection('default')
